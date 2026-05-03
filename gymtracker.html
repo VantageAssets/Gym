@@ -219,6 +219,7 @@
       width: 30px; height: 30px; flex-shrink: 0;
       display: flex; align-items: center; justify-content: center;
       background: var(--surf3); border-radius: 50%; transition: background .2s;
+      cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
     }
     .set-check svg { width: 14px; height: 14px; color: var(--text3); transition: color .2s; }
     .set-row.done .input-wrap { border-color: rgba(34,197,94,.45); }
@@ -280,7 +281,7 @@
       width: 38px; background: var(--surf2);
       border: 1.5px solid var(--border); border-radius: 8px;
       color: var(--text); font-family: inherit;
-      font-size: 15px; font-weight: 700;
+      font-size: 16px; font-weight: 700;
       text-align: center; padding: 5px 0; outline: none;
       -webkit-appearance: none; transition: border-color .15s;
     }
@@ -852,10 +853,11 @@
        TRAINING MODULE
     ══════════════════════════════════════════════════════ */
     const Training = (() => {
-      let _templates = [];
-      let _active    = null;  // active workout state
-      let _edit      = null;  // working copy during edit
-      let _mode      = 'selector'; // 'selector' | 'workout' | 'edit'
+      let _templates  = [];
+      let _active     = null;  // active workout state
+      let _edit       = null;  // working copy during edit
+      let _mode       = 'selector'; // 'selector' | 'workout' | 'edit'
+      let _finishing  = false; // suppress timer during finish
 
       /* ── helpers ─────────────────────────────────── */
       function _load() {
@@ -1053,7 +1055,7 @@
           row.classList.add('just-done');
           setTimeout(() => row.classList.remove('just-done'), 300);
         }
-        if (done && !wasDone) {
+        if (done && !wasDone && !_finishing) {
           const ex    = _active.template.exercises.find(e => e.id === exId);
           const total = ex ? ex.sets : '?';
           Timer.start(`Set ${si+1} of ${total} — ${ex?.name || ''}`);
@@ -1075,7 +1077,9 @@
       }
 
       function _finish() {
+        _finishing = true;
         document.querySelectorAll('#screen-training .set-row').forEach(_onSetChange);
+        _finishing = false;
         const data = {
           id: 'sess-'+Date.now(), templateId:_active.template.id, date:_active.date,
           exercises: _active.template.exercises.map(ex => ({
@@ -1161,6 +1165,25 @@
         const scr = document.getElementById('screen-training');
 
         scr.addEventListener('click', e => {
+          /* manual set-check tap */
+          if (_mode === 'workout') {
+            const check = e.target.closest('.set-check');
+            if (check) {
+              const row = check.closest('.set-row');
+              if (row) {
+                const wInp = row.querySelector('.inp-w');
+                const rInp = row.querySelector('.inp-r');
+                if (row.classList.contains('done')) {
+                  wInp.value = ''; rInp.value = '';
+                } else {
+                  if (!wInp.value && wInp.placeholder && wInp.placeholder !== '0') wInp.value = wInp.placeholder;
+                  if (!rInp.value && rInp.placeholder) rInp.value = rInp.placeholder;
+                }
+                _onSetChange(row);
+              }
+              return;
+            }
+          }
           const el = e.target.closest('[data-action]');
           if (!el) return;
           const a = el.dataset.action, id = el.dataset.id, idx = el.dataset.idx!==undefined ? +el.dataset.idx : null;
@@ -1207,7 +1230,7 @@
           }
         });
 
-        scr.addEventListener('input', e => {
+        ['input', 'change'].forEach(evt => scr.addEventListener(evt, e => {
           if (_mode === 'workout') {
             const row = e.target.closest('.set-row');
             if (row) _onSetChange(row);
@@ -1219,7 +1242,7 @@
             if (field === 'name') _edit.exercises[idx].name = inp.value;
             else _edit.exercises[idx][field] = Math.max(1, +inp.value||1);
           }
-        });
+        }));
       }
 
       return { init };
@@ -2009,7 +2032,7 @@
         setTimeout(() => {
           if (btn.dataset.confirming) {
             delete btn.dataset.confirming;
-            btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>Reset all data`;
+            btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>Reset all data`;
             btn.style.background = '';
           }
         }, 3000);
